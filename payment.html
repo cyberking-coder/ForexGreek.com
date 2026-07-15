@@ -50,7 +50,7 @@
           <div id="pay-countdown" class="countdown-pay">05:00</div>
           <p class="text-gray-600 text-xs mt-1">Complete payment now to lock in your price.</p>
         </div>
-        <button id="pay-btn" class="btn-gold w-full py-4 rounded-xl text-base font-bold tracking-wide">Pay Securely via Razorpay →</button>
+        <button id="pay-btn" class="btn-gold w-full py-4 rounded-xl text-base font-bold tracking-wide">Proceed to Secure Payment →</button>
         <p class="text-center text-gray-700 text-xs mt-3">🔒 256-bit SSL · UPI · Cards · Net Banking</p>
       </div>
       <div id="state-expired" class="hidden text-center py-8">
@@ -67,7 +67,6 @@
       </div>
     </div>
   </div>
-  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const userId = params.get('user_id');
@@ -81,10 +80,9 @@
       const s = Math.max(0, Math.floor(ms/1000));
       return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
     }
-    async function markFailed() {
+    function markExpired() {
       clearInterval(payTimerInterval);
       showState('expired');
-      if (userId) await fetch('/api/payment/failed', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ user_id: userId, razorpay_order_id: orderData?.razorpay_order_id }) }).catch(()=>{});
       setTimeout(() => { window.location.href = '/'; }, 3000);
     }
     function startPayTimer() {
@@ -92,31 +90,16 @@
       const cdEl = document.getElementById('pay-countdown');
       payTimerInterval = setInterval(() => {
         const remaining = PAY_TIMEOUT_MS - (Date.now() - payStartTime);
-        if (remaining <= 0) { clearInterval(payTimerInterval); cdEl.textContent='00:00'; cdEl.classList.add('danger'); markFailed(); return; }
+        if (remaining <= 0) { clearInterval(payTimerInterval); cdEl.textContent='00:00'; cdEl.classList.add('danger'); markExpired(); return; }
         cdEl.textContent = formatMs(remaining);
         cdEl.className = remaining < 60000 ? 'countdown-pay danger' : remaining < 120000 ? 'countdown-pay warning' : 'countdown-pay';
       }, 1000);
     }
-    function openRazorpay() {
-      new Razorpay({
-        key: orderData.razorpay_key_id, amount: orderData.amount, currency: 'INR',
-        name: 'ForexGreek Trading Academy', description: 'Olympian Ascension Course',
-        order_id: orderData.razorpay_order_id,
-        handler: async (response) => {
-          document.getElementById('pay-btn').innerHTML = '<span class="spinner"></span> Verifying...';
-          document.getElementById('pay-btn').disabled = true;
-          clearInterval(payTimerInterval);
-          try {
-            const res = await fetch('/api/payment/verify', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ razorpay_payment_id: response.razorpay_payment_id, razorpay_order_id: response.razorpay_order_id, razorpay_signature: response.razorpay_signature, user_id: userId }) });
-            const result = await res.json();
-            if (result.success) window.location.href = result.redirect || '/success';
-            else { showState('error'); document.getElementById('error-msg').textContent = 'Verification failed. Contact support.'; }
-          } catch(e) { showState('error'); document.getElementById('error-msg').textContent = 'Network error during verification.'; }
-        },
-        prefill: { name: orderData.name, email: orderData.email, contact: '+91'+orderData.phone },
-        modal: { ondismiss: async () => { await fetch('/api/payment/failed', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ user_id: userId, razorpay_order_id: orderData.razorpay_order_id }) }).catch(()=>{}); } },
-        theme: { color: '#e9c349' },
-      }).open();
+    function goToCheckout() {
+      document.getElementById('pay-btn').innerHTML = '<span class="spinner"></span> Redirecting...';
+      document.getElementById('pay-btn').disabled = true;
+      clearInterval(payTimerInterval);
+      window.location.href = orderData.checkout_url;
     }
     async function init() {
       if (!userId) { showState('error'); document.getElementById('error-msg').textContent = 'No enrollment session found.'; return; }
@@ -128,7 +111,7 @@
         document.getElementById('pay-amount').textContent = '₹' + (orderData.amount/100).toLocaleString('en-IN');
         showState('ready');
         startPayTimer();
-        document.getElementById('pay-btn').addEventListener('click', openRazorpay);
+        document.getElementById('pay-btn').addEventListener('click', goToCheckout);
       } catch(err) { showState('error'); document.getElementById('error-msg').textContent = err.message || 'Invalid session.'; }
     }
     init();

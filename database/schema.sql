@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS students (
   plan_price INT NOT NULL,
   payment_status ENUM('pending','paid','failed') DEFAULT 'pending',
   payment_id VARCHAR(255),
-  razorpay_order_id VARCHAR(255),
+  dodo_payment_id VARCHAR(255),
   enrolled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   payment_completed_at TIMESTAMP NULL
 );

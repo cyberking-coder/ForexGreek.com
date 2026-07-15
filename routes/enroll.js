@@ -2,15 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { body, validationResult } = require('express-validator');
 const bcrypt = require('bcrypt');
-const Razorpay = require('razorpay');
 const pool = require('../services/db');
-
-function getRazorpay() {
-  return new Razorpay({
-    key_id: process.env.RAZORPAY_KEY_ID,
-    key_secret: process.env.RAZORPAY_KEY_SECRET,
-  });
-}
+const { createCheckoutSession } = require('../services/dodo');
 
 const validators = [
   body('name').trim().isLength({ min: 2 }).withMessage('Name must be at least 2 characters'),
@@ -44,15 +37,11 @@ router.post('/', validators, async (req, res) => {
     );
     const user_id = result.insertId;
 
-    const order = await getRazorpay().orders.create({
-      amount: planPrice * 100,
-      currency: 'INR',
-      receipt: `fg_${user_id}_${Date.now()}`,
-    });
+    const session = await createCheckoutSession({ userId: user_id, name, email, phone, amount: planPrice * 100 });
 
-    await pool.query('UPDATE students SET razorpay_order_id = ? WHERE id = ?', [order.id, user_id]);
+    await pool.query('UPDATE students SET dodo_payment_id = ? WHERE id = ?', [session.payment_id || session.session_id, user_id]);
 
-    return res.json({ user_id, razorpay_order_id: order.id, razorpay_key_id: process.env.RAZORPAY_KEY_ID, amount: order.amount, name, email, phone });
+    return res.json({ user_id, checkout_url: session.checkout_url, amount: planPrice * 100, name, email, phone });
   } catch (err) {
     console.error('[Enroll] Error:', err.message);
     return res.status(500).json({ error: 'Server error. Please try again.' });
