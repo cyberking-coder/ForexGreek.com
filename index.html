@@ -766,7 +766,7 @@
           Enroll Now — Claim Your Spot →
         </button>
 
-        <p class="text-center text-gray-600 text-xs mt-4">🔒 Secure checkout via Razorpay · UPI, Cards, Net Banking accepted</p>
+        <p class="text-center text-gray-600 text-xs mt-4">🔒 Secure checkout · UPI, Cards, Net Banking accepted</p>
       </div>
     </div>
   </section>
@@ -905,9 +905,6 @@
     </form>
   </div>
 </div>
-
-<!-- Razorpay SDK -->
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 
 <script>
 // ════════════════════════════════════════════════
@@ -1191,8 +1188,8 @@ document.getElementById('enroll-form').addEventListener('submit', async (e) => {
       return;
     }
 
-    // Open Razorpay
-    openRazorpay(data);
+    // Redirect to Dodo Payments hosted checkout
+    window.location.href = data.checkout_url;
   } catch (err) {
     globalErr.textContent = 'Network error. Please check your connection.';
     globalErr.classList.remove('hidden');
@@ -1200,56 +1197,6 @@ document.getElementById('enroll-form').addEventListener('submit', async (e) => {
     btn.disabled = false;
   }
 });
-
-function openRazorpay(orderData) {
-  const options = {
-    key: orderData.razorpay_key_id,
-    amount: orderData.amount,
-    currency: 'INR',
-    name: 'ForexGreek Trading Academy',
-    description: 'Olympian Ascension Course',
-    order_id: orderData.razorpay_order_id,
-    handler: async (response) => {
-      try {
-        const res = await fetch('/api/payment/verify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            razorpay_payment_id: response.razorpay_payment_id,
-            razorpay_order_id: response.razorpay_order_id,
-            razorpay_signature: response.razorpay_signature,
-            user_id: orderData.user_id,
-          }),
-        });
-        const result = await res.json();
-        if (result.success) {
-          window.location.href = result.redirect || '/success';
-        }
-      } catch (e) {
-        alert('Payment verification error. Please contact support.');
-      }
-    },
-    prefill: {
-      name: orderData.name,
-      email: orderData.email,
-      contact: '+91' + orderData.phone,
-    },
-    modal: {
-      ondismiss: async () => {
-        await fetch('/api/payment/failed', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ user_id: orderData.user_id, razorpay_order_id: orderData.razorpay_order_id }),
-        });
-      },
-    },
-    theme: { color: '#e9c349' },
-  };
-
-  const rzp = new Razorpay(options);
-  rzp.open();
-  closeEnrollModal();
-}
 
 // ════════════════════════════════════════════════
 // SCROLL ANIMATIONS (Intersection Observer)

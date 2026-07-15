@@ -18,7 +18,7 @@ app.use(cors({
   credentials: true,
 }));
 
-app.use(express.json());
+app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: true }));
 
 app.use(session({
@@ -54,6 +54,7 @@ app.get('/api/config', (req, res) => {
 
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/payment', (req, res) => res.sendFile(path.join(__dirname, 'payment.html')));
+app.get('/payment/return', (req, res) => res.sendFile(path.join(__dirname, 'payment-return.html')));
 app.get('/success', (req, res) => res.sendFile(path.join(__dirname, 'success.html')));
 
 if (require.main === module) {
