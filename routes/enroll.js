@@ -5,6 +5,8 @@ const bcrypt = require('bcrypt');
 const pool = require('../services/db');
 const { createCheckoutSession } = require('../services/dodo');
 
+const OFFER_DURATION_MS = 5 * 60 * 1000;
+
 const validators = [
   body('name').trim().isLength({ min: 2 }).withMessage('Name must be at least 2 characters'),
   body('email').isEmail().normalizeEmail().withMessage('Valid email required'),
@@ -24,7 +26,8 @@ router.post('/', validators, async (req, res) => {
   const { name, email, phone, location, password } = req.body;
   const offerPrice = parseInt(process.env.COURSE_OFFER_PRICE || '4999');
   const originalPrice = parseInt(process.env.COURSE_ORIGINAL_PRICE || '19999');
-  const planPrice = req.body.timerExpired === true ? originalPrice : offerPrice;
+  const offerExpired = !req.session.offerStartAt || (Date.now() - req.session.offerStartAt) > OFFER_DURATION_MS;
+  const planPrice = offerExpired ? originalPrice : offerPrice;
 
   try {
     const [existing] = await pool.query('SELECT id FROM students WHERE email = ?', [email]);

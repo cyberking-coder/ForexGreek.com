@@ -52,7 +52,10 @@ app.get('/api/config', (req, res) => {
   });
 });
 
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.get('/', (req, res) => {
+  if (!req.session.offerStartAt) req.session.offerStartAt = Date.now();
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
 app.get('/payment', (req, res) => res.sendFile(path.join(__dirname, 'payment.html')));
 app.get('/payment/return', (req, res) => res.sendFile(path.join(__dirname, 'payment-return.html')));
 app.get('/success', (req, res) => res.sendFile(path.join(__dirname, 'success.html')));
