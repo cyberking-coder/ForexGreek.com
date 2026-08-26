@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ForexGreek — Watch Before You Enter</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d0d14'/%3E%3Crect x='5' y='8' width='6' height='12' rx='1' fill='%2300c853'/%3E%3Crect x='13' y='13' width='6' height='10' rx='1' fill='%23ff1744'/%3E%3Crect x='21' y='7' width='6' height='13' rx='1' fill='%2300c853'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --green: #00c853;
+      --green-dark: #00a152;
+      --green-dim: rgba(0,200,83,0.15);
+      --bg: #080b09;
+      --card: #0f1410;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: #fff;
+      font-family: 'Geist', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* ── Layout ── */
+    .gate-wrap {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 20px 48px;
+      gap: 28px;
+    }
+
+    /* ── Logo / brand ── */
+    .gate-logo {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      letter-spacing: 0.18em;
+      color: var(--green);
+      text-transform: uppercase;
+      opacity: 0.8;
+    }
+
+    /* ── Headline ── */
+    .gate-headline {
+      text-align: center;
+      max-width: 600px;
+    }
+    .gate-eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      color: var(--green);
+      text-transform: uppercase;
+      margin-bottom: 14px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .gate-title {
+      font-size: clamp(1.6rem, 4vw, 2.6rem);
+      font-weight: 800;
+      line-height: 1.2;
+      color: #fff;
+      margin-bottom: 12px;
+    }
+    .gate-title span { color: var(--green); }
+    .gate-sub {
+      font-size: 0.95rem;
+      color: #6b7280;
+      line-height: 1.65;
+    }
+
+    /* ── Video container ── */
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 860px;
+      background: var(--card);
+      border: 1px solid rgba(0,200,83,0.18);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 0 60px rgba(0,200,83,0.07);
+    }
+
+    video {
+      width: 100%;
+      display: block;
+      max-height: 480px;
+      background: #000;
+      /* disable right-click context menu options */
+      pointer-events: auto;
+    }
+
+    /* ── Progress bar ── */
+    .progress-wrap {
+      padding: 14px 20px 10px;
+      background: var(--card);
+    }
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #6b7280;
+      margin-bottom: 8px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .progress-track {
+      height: 4px;
+      background: rgba(255,255,255,0.07);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--green-dark), var(--green));
+      border-radius: 99px;
+      transition: width 0.3s linear;
+    }
+
+    /* ── Lock overlay (shown when user tries to skip) ── */
+    .skip-toast {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.9);
+      background: rgba(0,0,0,0.85);
+      border: 1px solid rgba(0,200,83,0.3);
+      border-radius: 12px;
+      padding: 16px 28px;
+      font-size: 14px;
+      color: #fff;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 10;
+    }
+    .skip-toast.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    /* ── CTA button ── */
+    .gate-cta-wrap {
+      text-align: center;
+    }
+    .gate-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: linear-gradient(135deg, var(--green), var(--green-dark));
+      color: #000;
+      font-weight: 700;
+      font-size: 1rem;
+      padding: 16px 44px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      letter-spacing: 0.02em;
+      box-shadow: 0 0 32px rgba(0,200,83,0.4);
+      transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.3s ease;
+      text-decoration: none;
+    }
+    .gate-cta:hover:not(:disabled) {
+      transform: translateY(-2px) scale(1.04);
+      box-shadow: 0 0 50px rgba(0,200,83,0.6);
+    }
+    .gate-cta:disabled,
+    .gate-cta.locked {
+      background: #1c2b1e;
+      color: #3a4f3c;
+      box-shadow: none;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    .gate-cta-hint {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #4b5563;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .gate-cta-hint.unlocked {
+      color: var(--green);
+    }
+
+    /* ── Language chooser ── */
+    .lang-step { text-align: center; }
+    .lang-eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      color: var(--green);
+      text-transform: uppercase;
+      margin-bottom: 14px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .lang-title {
+      font-size: clamp(1.6rem, 4vw, 2.6rem);
+      font-weight: 800;
+      line-height: 1.2;
+      color: #fff;
+      margin-bottom: 10px;
+    }
+    .lang-title span { color: var(--green); }
+    .lang-sub {
+      font-size: 0.95rem;
+      color: #6b7280;
+      line-height: 1.65;
+      margin-bottom: 40px;
+    }
+    .lang-grid {
+      display: flex;
+      gap: 20px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .lang-card {
+      width: 220px;
+      background: var(--card);
+      border: 1px solid rgba(0,200,83,0.18);
+      border-radius: 18px;
+      padding: 32px 24px;
+      cursor: pointer;
+      text-align: center;
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+    .lang-card:hover {
+      transform: translateY(-6px);
+      border-color: var(--green);
+      box-shadow: 0 0 40px rgba(0,200,83,0.18);
+    }
+    .lang-flag {
+      font-size: 34px;
+      line-height: 1;
+      margin-bottom: 16px;
+      display: block;
+    }
+    .lang-name {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 4px;
+    }
+    .lang-native {
+      font-size: 13px;
+      color: #6b7280;
+      margin-bottom: 18px;
+    }
+    .lang-pick {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: var(--green);
+      border: 1px solid rgba(0,200,83,0.3);
+      border-radius: 999px;
+      padding: 7px 18px;
+    }
+    .lang-card:hover .lang-pick {
+      background: var(--green);
+      color: #000;
+      border-color: var(--green);
+    }
+
+    /* step visibility */
+    #videoStep { display: none; }
+
+    /* switch-language link under the video */
+    .switch-lang {
+      display: inline-block;
+      margin-top: 14px;
+      font-size: 12px;
+      color: #4b5563;
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-family: 'JetBrains Mono', monospace;
+      text-decoration: underline;
+    }
+    .switch-lang:hover { color: var(--green); }
+
+    @media (max-width: 520px) {
+      .lang-grid { flex-direction: column; align-items: center; }
+      .lang-card { width: 100%; max-width: 320px; }
+    }
+
+    /* Glowing cursor */
+    #glow {
+      position: fixed;
+      width: 380px; height: 380px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 9999;
+      background: radial-gradient(circle, rgba(0,200,83,0.06) 0%, transparent 70%);
+      transform: translate(-50%, -50%);
+      transition: opacity 0.3s ease;
+      opacity: 0;
+    }
+  </style>
+</head>
+<body>
+
+<div id="glow"></div>
+
+<div class="gate-wrap">
+
+  <div class="gate-logo" style="display:flex;align-items:center;gap:10px;">
+    <img src="/logo-icon.PNG" alt="ForexGreek" style="height:36px;object-fit:contain;" />
+    <img src="/logo-full.PNG" alt="ForexGreek" style="height:24px;object-fit:contain;" />
+  </div>
+
+  <!-- ── STEP 1 · Language chooser ── -->
+  <div class="lang-step" id="langStep">
+    <p class="lang-eyebrow">Before You Enter</p>
+    <h1 class="lang-title">Choose Your <span>Language</span></h1>
+    <p class="lang-sub">Rohan has an important message for you before you see the course.<br>Pick the language you're most comfortable with.</p>
+
+    <div class="lang-grid">
+      <div class="lang-card" data-lang="en" role="button" tabindex="0">
+        <span class="lang-flag">🇬🇧</span>
+        <div class="lang-name">English</div>
+        <div class="lang-native">Watch in English</div>
+        <span class="lang-pick">SELECT →</span>
+      </div>
+
+      <div class="lang-card" data-lang="hi" role="button" tabindex="0">
+        <span class="lang-flag">🇮🇳</span>
+        <div class="lang-name">Hindi</div>
+        <div class="lang-native">हिंदी में देखें</div>
+        <span class="lang-pick">चुनें →</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── STEP 2 · Video gate ── -->
+  <div id="videoStep" style="display:none;flex-direction:column;align-items:center;gap:28px;width:100%;">
+
+  <div class="gate-headline">
+    <p class="gate-eyebrow" id="gateEyebrow">Before You Enter</p>
+    <h1 class="gate-title">Watch This <span>Important Message</span><br>From Your Mentor</h1>
+    <p class="gate-sub" id="gateSub">Watch the full message to unlock access to the Academy — no skipping.</p>
+  </div>
+
+  <!-- Video -->
+  <div class="video-wrap" id="videoWrap">
+    <video
+      id="gateVideo"
+      playsinline
+      preload="auto"
+    ></video>
+
+    <!-- Play button overlay — visible until user starts video -->
+    <div id="playOverlay" style="
+      position:absolute; inset:0;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      background:rgba(0,0,0,0.55); cursor:pointer; z-index:5;
+      gap:14px;
+    ">
+      <div style="
+        width:72px; height:72px; border-radius:50%;
+        background:linear-gradient(135deg,#00c853,#00a152);
+        display:flex; align-items:center; justify-content:center;
+        box-shadow:0 0 40px rgba(0,200,83,0.5);
+        transition:transform 0.2s;
+      " onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="#000"><path d="M8 5v14l11-7z"/></svg>
+      </div>
+      <span style="color:#fff;font-size:13px;letter-spacing:0.1em;font-family:'JetBrains Mono',monospace;">CLICK TO PLAY</span>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress-label">
+        <span id="timeLabel">0:00 / 0:00</span>
+        <span id="pctLabel">0%</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <div class="skip-toast" id="skipToast">⛔ Please watch the full video to continue</div>
+  </div>
+
+  <!-- CTA -->
+  <div class="gate-cta-wrap">
+    <button class="gate-cta locked" id="enterBtn" disabled>
+      <span id="btnText">Watch the full video to unlock</span>
+      <span id="btnArrow" style="display:none;">→</span>
+    </button>
+    <p class="gate-cta-hint" id="ctatHint">Unlocks after ~90% of the video</p>
+    <br />
+    <button class="switch-lang" id="switchLang">← change language</button>
+  </div>
+
+  </div><!-- /videoStep -->
+
+</div>
+
+<script>
+(function() {
+  const video     = document.getElementById('gateVideo');
+  const fill      = document.getElementById('progressFill');
+  const timeLabel = document.getElementById('timeLabel');
+  const pctLabel  = document.getElementById('pctLabel');
+  const skipToast = document.getElementById('skipToast');
+  const enterBtn  = document.getElementById('enterBtn');
+  const btnText   = document.getElementById('btnText');
+  const btnArrow  = document.getElementById('btnArrow');
+  const hint      = document.getElementById('ctatHint');
+
+  const UNLOCK_AT = 0.90; // unlock at 90% watched (~13.5 min of a 15-min video)
+
+  // ── Language config ────────────────────────────────────────────────
+  const LANGS = {
+    en: {
+      src: '/gate-video-en.mp4',
+      fallback: '/gate-video.mp4',
+      eyebrow: 'Before You Enter',
+      sub: 'Watch the full message to unlock access to the Academy — no skipping.',
+      lockedBtn: 'Watch the full video to unlock',
+      unlockedBtn: 'Enter the Academy',
+      hint: 'Unlocks after ~90% of the video',
+      done: '✓ Video complete — you\'re in!',
+      toast: '⛔ Please watch the full video to continue',
+      unlocksIn: r => `Unlocks in ${r}`,
+    },
+    hi: {
+      src: '/gate-video-hi.mp4',
+      fallback: '/gate-video.mp4',
+      eyebrow: 'शुरू करने से पहले',
+      sub: 'Academy में प्रवेश पाने के लिए पूरा वीडियो देखें — स्किप नहीं कर सकते।',
+      lockedBtn: 'अनलॉक करने के लिए पूरा वीडियो देखें',
+      unlockedBtn: 'Academy में प्रवेश करें',
+      hint: 'लगभग 90% वीडियो देखने पर अनलॉक होगा',
+      done: '✓ वीडियो पूरा — आप अंदर हैं!',
+      toast: '⛔ आगे बढ़ने के लिए पूरा वीडियो देखें',
+      unlocksIn: r => `${r} में अनलॉक होगा`,
+    },
+  };
+
+  const langStep  = document.getElementById('langStep');
+  const videoStep = document.getElementById('videoStep');
+  const eyebrowEl = document.getElementById('gateEyebrow');
+  const subEl     = document.getElementById('gateSub');
+
+  let L = LANGS.en;      // active language config
+  let maxReached = 0;
+  let unlocked   = false;
+  let toastTimer;
+
+  function selectLang(code) {
+    L = LANGS[code] || LANGS.en;
+
+    // reset gate state for the newly chosen video
+    maxReached = 0;
+    unlocked   = false;
+    enterBtn.disabled = true;
+    enterBtn.classList.add('locked');
+    btnArrow.style.display = 'none';
+    hint.classList.remove('unlocked');
+    fill.style.width = '0%';
+    pctLabel.textContent = '0%';
+    timeLabel.textContent = '0:00 / 0:00';
+
+    // apply copy
+    eyebrowEl.textContent = L.eyebrow;
+    subEl.textContent     = L.sub;
+    btnText.textContent   = L.lockedBtn;
+    hint.textContent      = L.hint;
+    skipToast.textContent = L.toast;
+
+    // load the video — fall back to the shared file if the language cut is missing
+    video.src = L.src;
+    video.onerror = () => {
+      if (video.src.indexOf(L.fallback) === -1) video.src = L.fallback;
+    };
+    video.load();
+
+    // remember choice, swap steps
+    try { sessionStorage.setItem('fg_gate_lang', code); } catch (e) {}
+    langStep.style.display  = 'none';
+    videoStep.style.display = 'flex';
+    overlay.style.display   = 'flex';
+    window.scrollTo(0, 0);
+  }
+
+  document.querySelectorAll('.lang-card').forEach(card => {
+    const pick = () => selectLang(card.dataset.lang);
+    card.addEventListener('click', pick);
+    card.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
+    });
+  });
+
+  // Back to the chooser
+  document.getElementById('switchLang').addEventListener('click', () => {
+    video.pause();
+    videoStep.style.display = 'none';
+    langStep.style.display  = 'block';
+    window.scrollTo(0, 0);
+  });
+
+  function fmt(s) {
+    s = Math.floor(s);
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function fmtRemaining(s) {
+    s = Math.ceil(s);
+    if (s <= 0) return '0:00';
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return m > 0 ? `${m} min ${sec > 0 ? sec + ' sec' : ''}` : `${sec} sec`;
+  }
+
+  const overlay = document.getElementById('playOverlay');
+
+  function startPlay() {
+    video.play().then(() => {
+      overlay.style.display = 'none';
+    }).catch(() => {});
+  }
+
+  // Click overlay or video to play/pause
+  overlay.addEventListener('click', startPlay);
+  video.addEventListener('click', () => {
+    if (video.paused) video.play();
+    else video.pause();
+  });
+
+  // Hide overlay once playing
+  video.addEventListener('play', () => { overlay.style.display = 'none'; });
+  // Show overlay if paused (so they can resume)
+  video.addEventListener('pause', () => {
+    if (!video.ended) overlay.style.display = 'flex';
+  });
+
+  // Track progress, block seeking ahead, update UI
+  video.addEventListener('timeupdate', () => {
+    const dur = video.duration || 0;
+    const cur = video.currentTime;
+
+    // Block forward seeking
+    if (cur > maxReached + 2) {
+      video.currentTime = maxReached;
+      showToast();
+      return;
+    }
+    if (cur > maxReached) maxReached = cur;
+
+    const pct = dur ? (cur / dur) * 100 : 0;
+    fill.style.width = pct + '%';
+    pctLabel.textContent = Math.floor(pct) + '%';
+    timeLabel.textContent = fmt(cur) + ' / ' + fmt(dur);
+
+    // Update hint with remaining time until unlock
+    if (!unlocked && dur) {
+      const unlockAt = dur * UNLOCK_AT;
+      const remaining = unlockAt - cur;
+      if (remaining > 0) {
+        hint.textContent = L.unlocksIn(fmtRemaining(remaining));
+      }
+    }
+
+    // Unlock at 90%
+    if (!unlocked && dur && cur / dur >= UNLOCK_AT) unlock();
+  });
+
+  // Also unlock on ended
+  video.addEventListener('ended', unlock);
+
+  function unlock() {
+    if (unlocked) return;
+    unlocked = true;
+    enterBtn.disabled = false;
+    enterBtn.classList.remove('locked');
+    btnText.textContent = L.unlockedBtn;
+    btnArrow.style.display = 'inline';
+    hint.textContent = L.done;
+    hint.classList.add('unlocked');
+  }
+
+  enterBtn.addEventListener('click', () => {
+    if (!unlocked) return;
+    // Pass flag so index.html auto-opens the offer modal (+ the chosen language)
+    let lang = 'en';
+    try { lang = sessionStorage.getItem('fg_gate_lang') || 'en'; } catch (e) {}
+    window.location.href = '/?offer=1&lang=' + lang;
+  });
+
+  function showToast() {
+    clearTimeout(toastTimer);
+    skipToast.classList.add('show');
+    toastTimer = setTimeout(() => skipToast.classList.remove('show'), 2200);
+  }
+
+  // Glowing cursor
+  const glow = document.getElementById('glow');
+  document.addEventListener('mousemove', e => {
+    glow.style.left = e.clientX + 'px';
+    glow.style.top  = e.clientY + 'px';
+    glow.style.opacity = '1';
+  });
+  document.addEventListener('mouseleave', () => { glow.style.opacity = '0'; });
+})();
+</script>
+
+</body>
+</html>

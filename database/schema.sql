@@ -1,3 +1,6 @@
+CREATE DATABASE IF NOT EXISTS forexgreek;
+USE forexgreek;
+
 CREATE TABLE IF NOT EXISTS students (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(255) NOT NULL,
@@ -10,5 +13,7 @@ CREATE TABLE IF NOT EXISTS students (
   payment_id VARCHAR(255),
   dodo_payment_id VARCHAR(255),
   enrolled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  payment_completed_at TIMESTAMP NULL
+  payment_completed_at TIMESTAMP NULL,
+  reset_token VARCHAR(64) NULL,
+  reset_token_expires DATETIME NULL
 );
