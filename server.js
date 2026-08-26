@@ -33,8 +33,8 @@ app.use(cors({
   credentials: true,
 }));
 
-// Body parsing
-app.use(express.json());
+// Body parsing — raw body retained for Dodo webhook signature verification
+app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: true }));
 
 // Session
@@ -89,6 +89,10 @@ app.get('/gate', (req, res) => {
 
 app.get('/payment', (req, res) => {
   res.sendFile(path.join(__dirname, 'payment.html'));
+});
+
+app.get('/payment/return', (req, res) => {
+  res.sendFile(path.join(__dirname, 'payment-return.html'));
 });
 
 app.get('/success', (req, res) => {

@@ -1680,8 +1680,7 @@
   </div>
 </div>
 
-<!-- Razorpay SDK -->
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<!-- Payments handled by Dodo Payments hosted checkout (no client SDK needed) -->
 
 <script>
 // ════════════════════════════════════════════════
@@ -1954,8 +1953,8 @@ document.getElementById('enroll-form').addEventListener('submit', async (e) => {
       return;
     }
 
-    // Open Razorpay
-    openRazorpay(data);
+    // Hand off to Dodo Payments hosted checkout
+    goToCheckout(data);
   } catch (err) {
     globalErr.textContent = 'Network error. Please check your connection.';
     globalErr.classList.remove('hidden');
@@ -1964,54 +1963,14 @@ document.getElementById('enroll-form').addEventListener('submit', async (e) => {
   }
 });
 
-function openRazorpay(orderData) {
-  const options = {
-    key: orderData.razorpay_key_id,
-    amount: orderData.amount,
-    currency: 'INR',
-    name: 'ForexGreek Trading Academy',
-    description: 'Forex Trading Course',
-    order_id: orderData.razorpay_order_id,
-    handler: async (response) => {
-      try {
-        const res = await fetch('/api/payment/verify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            razorpay_payment_id: response.razorpay_payment_id,
-            razorpay_order_id: response.razorpay_order_id,
-            razorpay_signature: response.razorpay_signature,
-            user_id: orderData.user_id,
-          }),
-        });
-        const result = await res.json();
-        if (result.success) {
-          window.location.href = result.redirect || '/success';
-        }
-      } catch (e) {
-        alert('Payment verification error. Please contact support.');
-      }
-    },
-    prefill: {
-      name: orderData.name,
-      email: orderData.email,
-      contact: '+91' + orderData.phone,
-    },
-    modal: {
-      ondismiss: async () => {
-        await fetch('/api/payment/failed', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ user_id: orderData.user_id, razorpay_order_id: orderData.razorpay_order_id }),
-        });
-      },
-    },
-    theme: { color: '#00c853' },
-  };
-
-  const rzp = new Razorpay(options);
-  rzp.open();
+function goToCheckout(orderData) {
+  if (!orderData || !orderData.checkout_url) {
+    alert('Could not start checkout. Please try again or contact support.');
+    return;
+  }
   closeEnrollModal();
+  // Dodo hosts the payment page; it returns the user to /payment/return?user_id=…
+  window.location.href = orderData.checkout_url;
 }
 
 // ════════════════════════════════════════════════
@@ -2289,7 +2248,7 @@ document.getElementById('signin-form').addEventListener('submit', async (e) => {
     }
 
     closeSignInModal();
-    openRazorpay(data);
+    goToCheckout(data);
   } catch (err) {
     globalErr.textContent = 'Network error. Please check your connection.';
     globalErr.classList.remove('hidden');

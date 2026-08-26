@@ -1,6 +1,6 @@
 # ForexGreek Trading Academy — Olympian Ascension
 
-Production-ready course landing page + enrollment + Razorpay payment + Make.com automation.
+Production-ready course landing page + enrollment + Dodo Payments checkout + Make.com automation.
 
 ---
 
@@ -9,7 +9,7 @@ Production-ready course landing page + enrollment + Razorpay payment + Make.com 
 - **Frontend**: HTML + Tailwind CSS (CDN) + Vanilla JS
 - **Backend**: Node.js + Express
 - **Database**: MySQL via `mysql2`
-- **Payments**: Razorpay
+- **Payments**: Dodo Payments (hosted checkout + signed webhooks)
 - **Automation**: Make.com webhooks
 - **Auth**: bcrypt + express-session
 
@@ -59,8 +59,13 @@ DB_USER=root
 DB_PASSWORD=your_mysql_password
 DB_NAME=forexgreek
 
-RAZORPAY_KEY_ID=rzp_test_xxxxxxxxx
-RAZORPAY_KEY_SECRET=xxxxxxxxxxxxxxxxxxxxxxxx
+DODO_PAYMENTS_API_KEY=xxxxxxxxxxxxxxxxxxxxxxxx
+DODO_PAYMENTS_WEBHOOK_KEY=whsec_xxxxxxxxxxxxxxxxxxxxxxxx
+DODO_PAYMENTS_ENVIRONMENT=test_mode
+DODO_PRODUCT_ID=pdt_xxxxxxxxxxxxxxxxxxxx
+
+GMAIL_USER=youraddress@gmail.com
+GMAIL_APP_PASSWORD=xxxxxxxxxxxxxxxx
 
 MAKE_WEBHOOK_PAID=https://hook.eu1.make.com/xxxxxxxxxx
 MAKE_WEBHOOK_FAILED=https://hook.eu1.make.com/xxxxxxxxxx
@@ -71,20 +76,17 @@ COURSE_OFFER_PRICE=4999
 COURSE_ORIGINAL_PRICE=19999
 ```
 
-### 4. Razorpay Setup
+### 4. Dodo Payments Setup
 
-1. Go to [dashboard.razorpay.com](https://dashboard.razorpay.com)
-2. Create a free account (no charges for test mode)
-3. Navigate to **Settings → API Keys**
-4. Click **Generate Test Key** — copy both `Key ID` and `Key Secret`
-5. Paste them as `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in your `.env`
-6. For production, switch to **Live mode** and generate live keys
+1. Go to [app.dodopayments.com](https://app.dodopayments.com) and create an account
+2. Create a **Product** for the course — copy its id into `DODO_PRODUCT_ID`
+3. Navigate to **Developer → API Keys**, generate a key, paste it as `DODO_PAYMENTS_API_KEY`
+4. Under **Developer → Webhooks**, add an endpoint pointing at `https://<your-domain>/api/payment/webhook`
+5. Subscribe it to `payment.succeeded` and `payment.failed`
+6. Copy the webhook signing secret into `DODO_PAYMENTS_WEBHOOK_KEY`
+7. Keep `DODO_PAYMENTS_ENVIRONMENT=test_mode` until you go live, then switch to `live_mode`
 
-**Test card details (Razorpay test mode):**
-- Card: `4111 1111 1111 1111`
-- Expiry: Any future date
-- CVV: Any 3 digits
-- OTP: `1234`
+Payment status is driven entirely by the signed webhook — the browser never confirms a payment.
 
 ### 5. Make.com Setup
 
@@ -192,9 +194,9 @@ Visit [http://localhost:3000](http://localhost:3000)
 3. The urgency modal appears after 1.5s with 5-minute countdown
 4. Click "Claim Offer & Enroll Now"
 5. Fill in the enrollment form
-6. Razorpay checkout opens
-7. Use test card: `4111 1111 1111 1111`, any expiry, CVV `123`
-8. OTP: `1234`
+6. You're redirected to the Dodo Payments hosted checkout
+7. Pay with any Dodo test card
+8. Dodo returns you to `/payment/return`, which polls until the webhook lands
 9. On success → redirected to `/success`
 10. Check Make.com → execution log shows the webhook was received
 
@@ -220,7 +222,8 @@ Visit [http://localhost:3000](http://localhost:3000)
 
 - Passwords are stored as **bcrypt hashes only** (12 salt rounds) — never plaintext
 - Rate limiting on `/api/enroll`: max 5 requests per IP per hour
-- Razorpay signature verified server-side with HMAC-SHA256
+- Dodo webhooks verified server-side against the signing secret (`standardwebhooks`)
+- Password reset tokens are 32 random bytes with a 1-hour DB-enforced expiry
 - Make.com webhooks are non-blocking — failures never crash payment flow
 - CORS configured for production domain via `ALLOWED_ORIGIN` env var
 - Session cookies are `httpOnly: true` and `secure: true` in production

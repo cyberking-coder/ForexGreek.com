@@ -4,6 +4,7 @@ const bcrypt   = require('bcrypt');
 const crypto   = require('crypto');
 const nodemailer = require('nodemailer');
 const pool     = require('../services/db');
+const { createCheckoutSession } = require('../services/dodo');
 
 // ── Mailer ────────────────────────────────────────────────────────────
 function getMailer() {
@@ -24,7 +25,7 @@ router.post('/login', async (req, res) => {
 
   try {
     const [rows] = await pool.query(
-      'SELECT id, name, email, phone, password_hash, payment_status, razorpay_order_id, plan_price FROM students WHERE email = ?',
+      'SELECT id, name, email, phone, password_hash, payment_status, plan_price FROM students WHERE email = ?',
       [email.toLowerCase().trim()]
     );
 
@@ -39,15 +40,28 @@ router.post('/login', async (req, res) => {
     if (user.payment_status === 'paid')
       return res.json({ status: 'paid', message: 'Already enrolled' });
 
-    return res.json({
-      status: 'pending',
-      user_id: user.id,
-      razorpay_order_id: user.razorpay_order_id,
+    // Payment still pending — mint a fresh Dodo checkout session so they can resume
+    const session = await createCheckoutSession({
+      userId: user.id,
       name: user.name,
       email: user.email,
       phone: user.phone,
       amount: user.plan_price * 100,
-      razorpay_key_id: process.env.RAZORPAY_KEY_ID,
+    });
+
+    await pool.query('UPDATE students SET dodo_payment_id = ? WHERE id = ?', [
+      session.payment_id || session.session_id,
+      user.id,
+    ]);
+
+    return res.json({
+      status: 'pending',
+      user_id: user.id,
+      checkout_url: session.checkout_url,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      amount: user.plan_price * 100,
     });
   } catch (err) {
     console.error('[Auth] Login error:', err.message);

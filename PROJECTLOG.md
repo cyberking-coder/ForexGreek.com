@@ -1,6 +1,6 @@
 # ForexGreek.com — Project Log
 
-**Product:** ForexGreek Trading Academy — a single-course forex education platform with an integrated sales funnel, enrollment, and Razorpay payment flow.
+**Product:** ForexGreek Trading Academy — a single-course forex education platform with an integrated sales funnel, enrollment, and Dodo Payments checkout flow.
 **Live at:** `www.forexgreek.in` (Cloudflare → Railway)
 **Repo:** `cyberking-coder/forexgreek.com`
 **Log generated:** 2026-08-26 · 68 commits · 4,166 lines of hand-written source
@@ -9,7 +9,7 @@
 
 ## 1. What the project is
 
-A conversion-focused course sales website. A visitor lands on a long-form sales page (or is routed through a video gate from an Instagram/Facebook ad), fills the enrollment form, pays via Razorpay, and is auto-provisioned through a Make.com automation that emails them credentials and community invites.
+A conversion-focused course sales website. A visitor lands on a long-form sales page (or is routed through a video gate from an Instagram/Facebook ad), fills the enrollment form, pays via Dodo Payments hosted checkout, and is auto-provisioned through a Make.com automation that emails them credentials and community invites.
 
 The entire funnel is server-rendered static HTML + a small Express API. There is no frontend framework and no build step — files are served directly.
 
@@ -24,15 +24,16 @@ Visitor
   │
   └─ /  (index.html — sales page)
         │
-        ├─ Enroll modal ──POST /api/enroll──→ bcrypt hash + DB insert + Razorpay order
+        ├─ Enroll modal ──POST /api/enroll──→ bcrypt hash + DB insert + Dodo session
         │                                       │
-        │                                  Razorpay Checkout (client SDK)
+        │                          Dodo Payments hosted checkout (redirect)
         │                                       │
+        │                          returns to /payment/return?user_id=…
+        │                          (polls /api/payment/status)
+        │                                       │
+        │            Dodo → POST /api/payment/webhook (signature verified)
         │                     ┌─────────────────┴─────────────────┐
-        │                  success                             failure
-        │                     │                                   │
-        │        POST /api/payment/verify              POST /api/payment/failed
-        │        (HMAC-SHA256 signature check)                    │
+        │             payment.succeeded                    payment.failed
         │                     │                                   │
         │            status='paid' + webhook             status='failed' + webhook
         │                     │                                   │
@@ -51,7 +52,7 @@ Visitor
 | Runtime | Node.js ≥18 |
 | Server | Express 4 |
 | Database | MySQL (via `mysql2/promise` pool, limit 10) |
-| Payments | Razorpay (order create + HMAC-SHA256 server-side verification) |
+| Payments | Dodo Payments (hosted checkout + `standardwebhooks`-verified webhooks) |
 | Email | Nodemailer over Gmail SMTP (password resets) |
 | Automation | Make.com webhooks (paid / failed) |
 | Hosting | Railway (Hobby plan), NIXPACKS builder, port 8080 |
@@ -74,10 +75,11 @@ README.md                Setup notes
 
 routes/
   enroll.js    (82)      Field validation → duplicate email check → bcrypt(12) →
-                         INSERT student → Razorpay order create → store order_id
-  payment.js   (100)     GET /order (repopulate payment page)
-                         POST /verify (HMAC check → mark paid → webhook)
-                         POST /failed (mark failed, never overwrites 'paid')
+                         INSERT student → Dodo checkout session → store payment id
+  payment.js             GET /order (mint a session for the payment page)
+                         GET /status (polled by /payment/return)
+                         POST /webhook (signature-verified; sole source of truth
+                         for paid/failed, then fires Make.com)
   auth.js      (136)     POST /login (bcrypt compare, returns resume-payment payload)
                          POST /forgot-password (randomBytes(32), 1h expiry, styled email)
                          POST /reset-password (validate token+expiry, rehash, clear token)
@@ -92,7 +94,8 @@ database/
 
 index.html   (2,526)     The sales page — see §4
 gate.html      (398)     Ad-traffic video gate — see §4
-payment.html   (242)     Standalone Razorpay checkout (resume/recovery link target)
+payment.html             Standalone checkout hand-off (resume/recovery link target)
+payment-return.html      Post-checkout poller — waits for the webhook to land
 success.html   (322)     Post-payment confirmation, green confetti
 reset-password.html (188) Token-driven password reset form
 
@@ -153,7 +156,7 @@ Single table, `students`:
 | `plan_price` | INT | INR, captured at enrollment |
 | `payment_status` | ENUM(pending, paid, failed) | default `pending` |
 | `payment_id` | VARCHAR(255) | Razorpay payment id |
-| `razorpay_order_id` | VARCHAR(255) | |
+| `dodo_payment_id` | VARCHAR(255) | Dodo payment / session reference |
 | `enrolled_at` | TIMESTAMP | |
 | `payment_completed_at` | TIMESTAMP NULL | |
 | `reset_token` | VARCHAR(64) NULL | added for the reset flow |
@@ -167,14 +170,14 @@ Single table, `students`:
 |---|---|---|---|
 | GET | `/api/config` | — | Offer + original price (also the Railway healthcheck path) |
 | POST | `/api/enroll` | rate-limited 5/hr/IP | Register + create Razorpay order |
-| GET | `/api/payment/order` | none | Repopulate the payment page from `user_id` |
-| POST | `/api/payment/verify` | signature | Verify HMAC, mark paid, fire webhook |
-| POST | `/api/payment/failed` | none | Mark failed, fire recovery webhook |
+| GET | `/api/payment/order` | none | Mint a Dodo checkout session for `user_id` |
+| GET | `/api/payment/status` | none | Payment status, polled by `/payment/return` |
+| POST | `/api/payment/webhook` | Dodo signature | `payment.succeeded` / `payment.failed` → DB + Make.com |
 | POST | `/api/auth/login` | password | Returns `paid`, or a resume-payment payload |
 | POST | `/api/auth/forgot-password` | — | Issue token + send reset email |
 | POST | `/api/auth/reset-password` | token | Rehash password, clear token |
 
-Page routes: `/`, `/gate`, `/payment`, `/success`, `/reset-password`.
+Page routes: `/`, `/gate`, `/payment`, `/payment/return`, `/success`, `/reset-password`.
 
 ---
 
@@ -231,25 +234,25 @@ Driven by real device screenshots.
 |---|---|
 | Gmail env vars | `GMAIL_USER` and `GMAIL_APP_PASSWORD` are not set in Railway. Password reset emails will fail until they are. |
 | DB migration | `ALTER TABLE students ADD COLUMN reset_token VARCHAR(64) NULL, ADD COLUMN reset_token_expires DATETIME NULL;` still needs to run against the Railway MySQL instance. |
-| Razorpay KYC | Site copy is now compliant; reapplication not yet submitted. |
+| Dodo onboarding | Product id, API key, and webhook endpoint must be configured before checkout works. (The Razorpay KYC rejection is what drove the move to Dodo.) |
 | Make.com mapping | Verify the Gmail module's **To** field maps to the buyer's `{{1.email}}` — a paid-confirmation email fired from the seller's account but never reached the buyer. |
 
 ### Known issues in the code
 | # | Severity | Issue |
 |---|---|---|
 | 1 | **High** | **Client-controlled pricing.** `routes/enroll.js` reads `req.body.timerExpired` from the client to choose offer vs. original price. Anyone can send `timerExpired: false` and always pay ₹4,999. This is the one bug that costs real money, and it defeats the 30-second price-integrity polling on the frontend. The timer must be evaluated server-side. |
-| 2 | **High** | **IDOR on `GET /api/payment/order`.** `?user_id=5` returns any student's name, email, and phone with no authentication. Sequential integer IDs make the whole customer list enumerable. |
-| 3 | Medium | **Unauthenticated `POST /api/payment/failed`.** Anyone can flip any pending student to `failed`. The `!= 'paid'` guard limits the blast radius but doesn't close it. |
+| 2 | **High** | **IDOR on `GET /api/payment/order`.** `?user_id=5` returns any student's name, email, and phone with no authentication — and now also mints a real checkout session per call. Sequential integer IDs make the whole customer list enumerable. |
+| 3 | Medium | **`GET /api/payment/status` is unauthenticated** — leaks any student's payment state by id. Lower impact than #2 but the same root cause. |
 | 4 | Medium | **Sessions configured but never used.** `express-session` is wired up in `server.js`, but no route ever reads or writes `req.session` — login returns JSON only. There is no server-side auth state, which is why #2 and #3 are unprotected. |
 | 5 | Medium | No CSRF protection on any state-changing POST. |
 | 6 | Low | No `Content-Security-Policy` header, despite the other five security headers being set. Notable given the volume of inline script. |
-| 7 | Low | `GMAIL_USER` / `GMAIL_APP_PASSWORD` missing from `.env.example` — a fresh deploy silently loses password reset. |
-| 8 | Low | `SELECT *` in `payment.js` pulls `password_hash` and `reset_token` into memory before handing the row to `makeWebhook`. The webhook only forwards five named fields so nothing leaks, but the over-selection is unnecessary. |
+| 7 | Low | ~~`GMAIL_USER` / `GMAIL_APP_PASSWORD` missing from `.env.example`~~ — **fixed** in the Dodo merge. |
+| 8 | Low | `SELECT *` in the webhook handler pulls `password_hash` and `reset_token` into memory before handing the row to `makeWebhook`. The webhook only forwards five named fields so nothing leaks, but the over-selection is unnecessary. |
 | 9 | Low | `vercel.json` is stale. In-memory sessions can't survive serverless invocations; Railway is the real target and the file is misleading. |
 | 10 | Trivial | Frontend forex ticker depends on `frankfurter.app`; falls back to hardcoded rates if unreachable. |
 
 ### Security posture — what's already right
-bcrypt at 12 rounds · Razorpay signature verified server-side with HMAC-SHA256 · reset tokens from `crypto.randomBytes(32)` with DB-enforced 1-hour expiry · forgot-password returns an identical response whether or not the email exists (no enumeration) · five security headers on every response · enrollment rate-limited to 5/hr/IP · `httpOnly` cookies, `secure` in production · `trust proxy: 1` for Railway + Cloudflare · `.env` gitignored, no secrets in the repo · `makeWebhook` swallows all errors so an automation outage can never break a payment.
+bcrypt at 12 rounds · Dodo webhooks signature-verified server-side via `standardwebhooks`, and payment status is never set from the browser · reset tokens from `crypto.randomBytes(32)` with DB-enforced 1-hour expiry · forgot-password returns an identical response whether or not the email exists (no enumeration) · five security headers on every response · enrollment rate-limited to 5/hr/IP · `httpOnly` cookies, `secure` in production · `trust proxy: 1` for Railway + Cloudflare · `.env` gitignored, no secrets in the repo · `makeWebhook` swallows all errors so an automation outage can never break a payment.
 
 ---
 
@@ -263,12 +266,14 @@ bcrypt at 12 rounds · Razorpay signature verified server-side with HMAC-SHA256 
 | `ALLOWED_ORIGIN` | server.js | ✅ |
 | `SESSION_SECRET` | server.js | ✅ |
 | `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | services/db.js | ✅ |
-| `RAZORPAY_KEY_ID` | enroll.js, payment.js, auth.js | ✅ |
-| `RAZORPAY_KEY_SECRET` | enroll.js, payment.js | ✅ |
+| `DODO_PAYMENTS_API_KEY` | services/dodo.js | ✅ |
+| `DODO_PAYMENTS_WEBHOOK_KEY` | routes/payment.js | ✅ |
+| `DODO_PAYMENTS_ENVIRONMENT` | services/dodo.js | ✅ |
+| `DODO_PRODUCT_ID` | services/dodo.js | ✅ |
 | `MAKE_WEBHOOK_PAID` / `MAKE_WEBHOOK_FAILED` | makeWebhook.js | ✅ |
 | `COURSE_OFFER_PRICE` / `COURSE_ORIGINAL_PRICE` | server.js, enroll.js | ✅ |
-| `GMAIL_USER` | auth.js | ❌ **missing** |
-| `GMAIL_APP_PASSWORD` | auth.js | ❌ **missing** |
+| `GMAIL_USER` | auth.js | ✅ |
+| `GMAIL_APP_PASSWORD` | auth.js | ✅ |
 
 ---
 
@@ -277,7 +282,8 @@ bcrypt at 12 rounds · Razorpay signature verified server-side with HMAC-SHA256 
 1. Move the countdown-timer price decision server-side (closes #1 — the revenue leak).
 2. Gate `/api/payment/order` and `/api/payment/failed` behind a session or a signed one-time token (closes #2 and #3).
 3. Actually use `express-session` on login so there is server-side auth state (closes #4, unblocks the above).
-4. Set the two Gmail variables in Railway and run the `reset_token` migration — the password reset flow is fully coded and only these two steps away from working.
-5. Add `GMAIL_USER` / `GMAIL_APP_PASSWORD` to `.env.example`.
-6. Delete `vercel.json`.
-7. Add a CSP header.
+4. Set the two Gmail variables in Railway and run `database/migrate_dodo.sql` — it now performs both the `razorpay_order_id → dodo_payment_id` rename and the `reset_token` columns.
+5. Add the four `DODO_*` variables in Railway and register the webhook endpoint.
+6. Restyle `payment.html` and `payment-return.html` — both still carry the old gold/Ω theme while the rest of the site is green/dark.
+7. Delete `vercel.json`.
+8. Add a CSP header.

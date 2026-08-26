@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Confirming Payment — ForexGreek Trading Academy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;600;700&family=Geist:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { --gold: #e9c349; }
+    body { font-family: 'Geist', sans-serif; background: #0a0a0f; color: #e8e6e0; }
+    .glass-card { background: rgba(255,255,255,0.04); border: 1px solid rgba(233,195,73,0.15); backdrop-filter: blur(16px); }
+    .btn-gold { background: linear-gradient(135deg, #f2d675, #c9a227); color: #0a0a0f; font-weight: 700; transition: transform 0.15s, box-shadow 0.15s; }
+    .btn-gold:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(233,195,73,0.35); }
+    .spinner { width: 32px; height: 32px; border: 3px solid rgba(255,255,255,0.15); border-top-color: var(--gold); border-radius: 50%; animation: spin 0.7s linear infinite; display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-6">
+  <div class="w-full max-w-md">
+    <div class="text-center mb-8">
+      <a href="/" class="inline-flex items-center gap-2">
+        <div class="w-9 h-9 rounded-lg flex items-center justify-center" style="background: linear-gradient(135deg, #e9c349, #c9a227);">
+          <span class="text-black font-bold text-lg" style="font-family:'EB Garamond',serif;">Ω</span>
+        </div>
+        <span class="font-bold text-white text-xl" style="font-family:'EB Garamond',serif;">ForexGreek</span>
+      </a>
+    </div>
+    <div class="glass-card rounded-2xl p-8 text-center">
+      <div id="state-checking" class="py-8">
+        <div class="spinner mx-auto mb-4"></div>
+        <h2 class="font-bold text-white text-lg mb-2" style="font-family:'EB Garamond',serif;">Confirming your payment...</h2>
+        <p class="text-gray-500 text-sm">This usually takes a few seconds. Please don't close this page.</p>
+      </div>
+      <div id="state-failed" class="hidden py-8">
+        <div class="text-4xl mb-4">⚠️</div>
+        <h2 class="text-red-400 font-bold text-xl mb-2" style="font-family:'EB Garamond',serif;">Payment not completed</h2>
+        <p class="text-gray-500 text-sm mb-6">Your payment didn't go through. You can try again below.</p>
+        <a id="retry-link" href="/payment" class="btn-gold inline-block px-6 py-3 rounded-xl text-sm font-bold">Retry Payment →</a>
+      </div>
+      <div id="state-timeout" class="hidden py-8">
+        <div class="text-4xl mb-4">⏳</div>
+        <h2 class="text-white font-bold text-xl mb-2" style="font-family:'EB Garamond',serif;">Still confirming...</h2>
+        <p class="text-gray-500 text-sm mb-6">This is taking longer than expected. If you completed the payment, check back shortly or contact support.</p>
+        <a href="/" class="btn-gold inline-block px-6 py-3 rounded-xl text-sm font-bold">← Return to Course Page</a>
+      </div>
+    </div>
+  </div>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const userId = params.get('user_id');
+    const MAX_ATTEMPTS = 15;
+    const POLL_MS = 2000;
+
+    function showState(state) {
+      ['checking','failed','timeout'].forEach(s => document.getElementById('state-'+s).classList.toggle('hidden', s !== state));
+    }
+
+    async function poll(attempt) {
+      if (!userId) { showState('failed'); return; }
+      if (attempt > MAX_ATTEMPTS) { showState('timeout'); return; }
+      try {
+        const res = await fetch(`/api/payment/status?user_id=${userId}`);
+        const data = await res.json();
+        if (data.payment_status === 'paid') { window.location.href = '/success'; return; }
+        if (data.payment_status === 'failed') {
+          document.getElementById('retry-link').href = `/payment?user_id=${userId}`;
+          showState('failed');
+          return;
+        }
+      } catch (e) { /* ignore transient errors, keep polling */ }
+      setTimeout(() => poll(attempt + 1), POLL_MS);
+    }
+    poll(1);
+  </script>
+</body>
+</html>

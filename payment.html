@@ -70,7 +70,7 @@
         </div>
 
         <button id="pay-btn" class="btn-gold w-full py-4 rounded-xl text-base font-bold tracking-wide">
-          Pay Securely via Razorpay →
+          Pay Securely →
         </button>
 
         <p class="text-center text-gray-700 text-xs mt-3">🔒 256-bit SSL · UPI · Cards · Net Banking</p>
@@ -95,7 +95,6 @@
     </div>
   </div>
 
-  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const userId = params.get('user_id');
@@ -119,13 +118,7 @@
     async function markFailed(message) {
       clearInterval(payTimerInterval);
       showState('expired');
-      if (userId) {
-        await fetch('/api/payment/failed', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ user_id: userId, razorpay_order_id: orderData?.razorpay_order_id }),
-        }).catch(() => {});
-      }
+      // Failure state is authoritative from Dodo's webhook — nothing to post here.
       if (message) {
         const msgEl = document.getElementById('error-msg');
         if (msgEl) msgEl.textContent = message;
@@ -156,58 +149,18 @@
       }, 1000);
     }
 
-    function openRazorpay() {
-      const options = {
-        key: orderData.razorpay_key_id,
-        amount: orderData.amount,
-        currency: 'INR',
-        name: 'ForexGreek Trading Academy',
-        description: 'Olympian Ascension Course',
-        order_id: orderData.razorpay_order_id,
-        handler: async (response) => {
-          document.getElementById('pay-btn').innerHTML = '<span class="spinner"></span> Verifying...';
-          document.getElementById('pay-btn').disabled = true;
-          clearInterval(payTimerInterval);
-          try {
-            const res = await fetch('/api/payment/verify', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_signature: response.razorpay_signature,
-                user_id: userId,
-              }),
-            });
-            const result = await res.json();
-            if (result.success) {
-              window.location.href = result.redirect || '/success';
-            } else {
-              showState('error');
-              document.getElementById('error-msg').textContent = 'Payment verification failed. Contact support.';
-            }
-          } catch (e) {
-            showState('error');
-            document.getElementById('error-msg').textContent = 'Network error during verification.';
-          }
-        },
-        prefill: {
-          name: orderData.name,
-          email: orderData.email,
-          contact: '+91' + orderData.phone,
-        },
-        modal: {
-          ondismiss: async () => {
-            await fetch('/api/payment/failed', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ user_id: userId, razorpay_order_id: orderData.razorpay_order_id }),
-            }).catch(() => {});
-          },
-        },
-        theme: { color: '#e9c349' },
-      };
-      new Razorpay(options).open();
+    function goToCheckout() {
+      if (!orderData || !orderData.checkout_url) {
+        showState('error');
+        document.getElementById('error-msg').textContent = 'Could not start checkout. Please try again.';
+        return;
+      }
+      const btn = document.getElementById('pay-btn');
+      btn.innerHTML = '<span class="spinner"></span> Redirecting...';
+      btn.disabled = true;
+      clearInterval(payTimerInterval);
+      // Dodo hosts the payment page and returns to /payment/return?user_id=...
+      window.location.href = orderData.checkout_url;
     }
 
     async function init() {
@@ -229,7 +182,7 @@
         showState('ready');
         startPayTimer();
 
-        document.getElementById('pay-btn').addEventListener('click', openRazorpay);
+        document.getElementById('pay-btn').addEventListener('click', goToCheckout);
       } catch (err) {
         showState('error');
         document.getElementById('error-msg').textContent = err.message || 'Invalid session.';
