@@ -5,6 +5,8 @@ const bcrypt = require('bcrypt');
 const pool = require('../services/db');
 const { createCheckoutSession } = require('../services/dodo');
 
+const OFFER_DURATION_MS = 5 * 60 * 1000;
+
 const validators = [
   body('name').trim().isLength({ min: 2 }).withMessage('Name must be at least 2 characters'),
   body('email').isEmail().normalizeEmail().withMessage('Valid email required'),
@@ -25,10 +27,12 @@ router.post('/', validators, async (req, res) => {
 
   const { name, email, phone, location, password } = req.body;
 
-  // Determine price based on timer state sent from client
+  // Determine price from the server-signed offer_start cookie, not a client-reported flag
   const offerPrice = parseInt(process.env.COURSE_OFFER_PRICE || '4999');
   const originalPrice = parseInt(process.env.COURSE_ORIGINAL_PRICE || '19999');
-  const planPrice = req.body.timerExpired === true ? originalPrice : offerPrice;
+  const offerStartAt = parseInt(req.signedCookies.offer_start, 10);
+  const offerExpired = !offerStartAt || (Date.now() - offerStartAt) > OFFER_DURATION_MS;
+  const planPrice = offerExpired ? originalPrice : offerPrice;
 
   try {
     // Check duplicate email
