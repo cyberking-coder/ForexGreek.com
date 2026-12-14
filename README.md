@@ -11,7 +11,7 @@ Production-ready course landing page + enrollment + Dodo Payments checkout + Mak
 - **Database**: MySQL via `mysql2`
 - **Payments**: Dodo Payments (hosted checkout + signed webhooks)
 - **Automation**: Make.com webhooks
-- **Auth**: bcrypt + express-session
+- **Auth**: bcrypt + signed cookies
 
 ---
 

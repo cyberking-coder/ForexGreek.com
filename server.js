@@ -1,6 +1,6 @@
 require('dotenv').config();
 const express = require('express');
-const session = require('express-session');
+const cookieParser = require('cookie-parser');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
@@ -37,17 +37,8 @@ app.use(cors({
 app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: true }));
 
-// Session
-app.use(session({
-  secret: process.env.SESSION_SECRET || 'fg_dev_secret_change_me',
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    secure: process.env.NODE_ENV === 'production',
-    httpOnly: true,
-    maxAge: 24 * 60 * 60 * 1000,
-  },
-}));
+// Signed cookies (stateless — safe across serverless instances, unlike in-memory sessions)
+app.use(cookieParser(process.env.SESSION_SECRET || 'fg_dev_secret_change_me'));
 
 // Rate limiting on enroll endpoint
 const enrollLimiter = rateLimit({
@@ -76,6 +67,14 @@ app.get('/api/config', (req, res) => {
 
 // HTML page routes — must come after API routes
 app.get('/', (req, res) => {
+  if (!req.signedCookies.offer_start) {
+    res.cookie('offer_start', Date.now().toString(), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      signed: true,
+      maxAge: 30 * 60 * 1000,
+    });
+  }
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
